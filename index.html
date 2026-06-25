@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title> Smart Attendance </title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+    <style>
+        .excel-scrollbar::-webkit-scrollbar { height: 6px; width: 6px; }
+        .excel-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .excel-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .dark .excel-scrollbar::-webkit-scrollbar-thumb { background: #475569; }
+    </style>
+</head>
+<body id="appBody" class="bg-gray-50 text-gray-800 font-sans min-h-screen relative transition-colors duration-300">
+
+    <!-- ===== STUDENT PORTAL PAGE (shown when ?portal=true) ===== -->
+    <div id="studentPortalPage" class="hidden min-h-screen bg-gradient-to-br from-indigo-50 via-white to-blue-50 flex items-center justify-center p-4">
+        <div class="w-full max-w-lg">
+            <!-- Header -->
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-indigo-600 rounded-2xl shadow-lg mb-4">
+                    <span class="text-3xl">🎓</span>
+                </div>
+                <h1 class="text-2xl font-black text-gray-900">Student Attendance Portal</h1>
+                <p class="text-sm text-gray-500 mt-1">Enter your roll number to view your personal attendance record</p>
+                <div class="mt-2 inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-700 text-xs font-semibold px-3 py-1 rounded-full">
+                    🔒 Secure View — Only your data is accessible
+                </div>
+            </div>
+
+            <!-- Search Card -->
+            <div class="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-4">
+                <div class="space-y-4">
+                    <!-- Shown when link has embedded class data -->
+                    <div id="portalClassLabel" class="hidden text-sm font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-4 py-2.5 rounded-xl"></div>
+                    <!-- Shown when opened on same device as teacher -->
+                    <div id="portalClassSelectWrap">
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Select Your Class</label>
+                        <select id="portalClassSelect" class="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none focus:border-indigo-500 bg-gray-50"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-600 uppercase tracking-wider mb-1.5">Your Roll Number</label>
+                        <input type="text" id="standalonePortalRoll" placeholder="e.g. CS2023001"
+                            onkeydown="if(event.key==='Enter') searchStudentPortalStandalone()"
+                            class="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none focus:border-indigo-500 bg-gray-50 uppercase">
+                    </div>
+                    <button onclick="searchStudentPortalStandalone()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-3 rounded-xl text-sm transition-all shadow-sm">
+                        🔍 View My Attendance
+                    </button>
+                </div>
+
+                <!-- Error message -->
+                <div id="portalErrorMsg" class="hidden mt-4 bg-red-50 border border-red-200 text-red-700 text-sm font-semibold px-4 py-3 rounded-xl text-center">
+                    ❌ Roll number not found. Please check and try again.
+                </div>
+            </div>
+
+            <!-- Result Card -->
+            <div id="standalonePortalResult" class="hidden bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+                <!-- Student Info -->
+                <div class="bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-5 text-white">
+                    <div class="flex items-center gap-4">
+                        <img id="spStudentPhoto" src="" class="w-16 h-16 rounded-2xl object-cover border-2 border-white/40 shadow-md bg-white/20">
+                        <div>
+                            <h2 id="spStudentName" class="font-black text-xl"></h2>
+                            <p id="spStudentRoll" class="text-indigo-200 text-xs font-semibold mt-0.5"></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-4">
+                    <!-- Attendance % -->
+                    <div class="text-center py-4 bg-gray-50 rounded-2xl border border-gray-100">
+                        <p class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Overall Attendance</p>
+                        <p id="spAttendancePercent" class="text-4xl font-black text-indigo-600">0%</p>
+                        <span id="spStatusBadge" class="mt-1 text-xs font-bold px-3 py-1 rounded-full inline-block"></span>
+                    </div>
+
+                    <!-- Stats Grid -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="bg-green-50 border border-green-100 rounded-xl p-4 text-center">
+                            <p class="text-xs text-green-700 font-bold uppercase">Present Days</p>
+                            <p id="spPresentDays" class="text-3xl font-black text-green-600 mt-1">0</p>
+                        </div>
+                        <div class="bg-red-50 border border-red-100 rounded-xl p-4 text-center">
+                            <p class="text-xs text-red-700 font-bold uppercase">Absent Days</p>
+                            <p id="spAbsentDays" class="text-3xl font-black text-red-600 mt-1">0</p>
+                        </div>
+                    </div>
+
+                    <!-- History -->
+                    <div>
+                        <h4 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Session History</h4>
+                        <div id="spHistoryList" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                    </div>
+
+                    <!-- Self Mark Attendance -->
+                    <div id="selfMarkSection" class="border-t border-gray-100 pt-4">
+                        <p class="text-xs text-gray-500 text-center mb-3">Want to mark today's attendance?</p>
+                        <button onclick="markMyAttendance()" id="selfMarkBtn"
+                            class="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-bold py-3.5 rounded-xl text-sm transition-all shadow-sm flex items-center justify-center gap-2">
+                            ✅ Mark My Attendance Today
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <p class="text-center text-xs text-gray-400 mt-4">Powered by MatrixHub ERP • Teacher Dashboard is private</p>
+        </div>
+    </div>
+
+    <!-- ===== TEACHER DASHBOARD (hidden when ?portal=true) ===== -->
+    <div id="teacherDashboard" class="flex w-full min-h-screen">
+
+    <aside id="sidebarPanel" class="w-64 bg-white border-r border-gray-200 p-6 flex flex-col justify-between hidden md:flex z-10 transition-colors duration-300">
+        <div>
+            <div class="flex items-center justify-between mb-8">
+                <div class="flex items-center gap-2">
+                    <span class="text-indigo-600 text-2xl">⚡</span>
+                    <h1 id="brandLogoText" class="text-xl font-bold text-gray-900 transition-colors duration-300">MatrixHub ERP</h1>
+                </div>
+                <button onclick="toggleDarkMode()" class="p-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-sm transition-colors" title="Toggle System Theme">
+                    <span id="themeToggleIcon">🌙</span>
+                </button>
+            </div>
+            <div id="classroomBox" class="mb-6 bg-gray-50 p-3 rounded-xl border border-gray-100 transition-colors duration-300">
+                <label class="block text-[10px] font-bold text-gray-500 uppercase tracking-wider mb-2">Active Classroom</label>
+                <select id="classSelector" onchange="switchClassroom()" class="w-full bg-white border border-gray-200 rounded-lg p-2 text-xs font-semibold focus:outline-none focus:border-indigo-500 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-100"></select>
+                <button onclick="openClassModal()" class="w-full mt-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium py-1.5 px-3 rounded-lg flex items-center justify-center gap-1">➕ Create New Class</button>
+            </div>
+            <div id="sliderBox" class="mb-6 bg-amber-50 p-4 rounded-xl border border-amber-200 transition-colors duration-300">
+                <label class="block text-[10px] font-extrabold text-amber-800 uppercase tracking-wider mb-1">🎚️ Low Attendance Radar</label>
+                <div class="flex justify-between items-center text-xs font-bold text-amber-900 mb-2">
+                    <span>Criteria Benchmark:</span>
+                    <span id="sliderValueDisplay" class="bg-amber-200 px-2 py-0.5 rounded text-amber-950">75%</span>
+                </div>
+                <input type="range" id="attendanceSlider" min="0" max="100" value="75" oninput="handleSliderChange(this.value)" class="w-full h-2 bg-amber-200 rounded-lg appearance-none cursor-pointer accent-amber-600">
+                <p class="text-[9px] text-amber-600 mt-1.5 font-medium">Tracks rows dropping below threshold across cumulative history.</p>
+            </div>
+            <nav class="space-y-2">
+                <a href="#" id="dashboardNavBtn" class="flex items-center gap-3 bg-indigo-50 text-indigo-700 px-4 py-2.5 rounded-lg font-medium transition-colors duration-300">📊 Grid Matrix Dashboard</a>
+                <button onclick="exportToCSV()" id="exportCsvBtn" class="w-full flex items-center gap-3 text-gray-600 hover:bg-gray-50 px-4 py-2.5 rounded-lg text-left transition-colors duration-300">📥 Export Grid (.CSV)</button>
+            </nav>
+        </div>
+    </aside>
+
+    <main class="flex-1 p-6 md:p-8 overflow-y-auto">
+        <header id="mainHeader" class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 mb-8 bg-white p-4 rounded-xl shadow-sm border border-gray-100 transition-colors duration-300">
+            <div id="liveControlsHeader" class="flex flex-wrap gap-3 items-center">
+                <button id="markAllBtn" onclick="markAllPresent()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-100 transition-colors">🟢 Mark Today Present</button>
+                <button id="aiFaceBtn" onclick="openCameraModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center gap-2">📸 AI Face Scanner</button>
+                <div id="wifiRadiusConfigPanel" class="flex items-center bg-purple-50 border border-purple-200 rounded-lg px-3 py-1.5 gap-2 transition-colors duration-300">
+                    <label class="text-xs font-bold text-purple-900 uppercase">📶 WiFi Radius:</label>
+                    <select id="wifiRadiusConfig" class="bg-white border border-purple-300 rounded px-2 py-0.5 text-xs font-bold text-purple-700 focus:outline-none dark:bg-gray-800 dark:border-gray-700">
+                        <option value="2">2 Meters</option>
+                        <option value="5" selected>5 Meters</option>
+                        <option value="10">10 Meters</option>
+                    </select>
+                </div>
+                <button id="wifiRadarBtn" onclick="triggerAutomaticWifiScan()" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center gap-2">📡 WiFi Radar Scan</button>
+                <button id="finalizeSessionBtn" onclick="endCurrentSession()" class="bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm">💾 Save Today's Column</button>
+                <button onclick="openStudentPortal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center gap-2">🎓 Student Portal</button>
+                <button onclick="copyStudentPortalLink()" class="bg-cyan-600 hover:bg-cyan-700 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm flex items-center gap-2">🔗 Share Portal</button>
+            </div>
+            <div id="sessionTimerContainer" class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl transition-colors duration-300">
+                <span class="text-sm">⏳</span>
+                <div class="text-left">
+                    <p class="text-[9px] font-bold text-emerald-800 uppercase tracking-wide">Today's Window</p>
+                    <p id="timerCountdownDisplay" class="text-xs font-mono font-extrabold text-emerald-700">10:00</p>
+                </div>
+                <button id="timerPlayPauseBtn" onclick="toggleTimerState()" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white px-1.5 py-0.5 rounded font-medium ml-1 transition-all">⏸️</button>
+                <button id="timerResetBtn" onclick="restartSessionTimer()" class="text-xs bg-emerald-600 hover:bg-emerald-700 text-white p-1 rounded font-medium transition-all">🔄</button>
+            </div>
+            <div class="flex items-center gap-4 self-end lg:self-auto">
+                <span id="aiLoadingStatus" class="text-xs text-orange-500 font-medium">Initializing AI Engine...</span>
+                <div id="teacherCard" class="flex items-center gap-3 bg-gray-50 p-1.5 pr-4 rounded-xl border border-gray-100 transition-colors duration-300">
+                    <div class="w-10 h-10 bg-gray-200 rounded-full overflow-hidden border border-gray-300 shadow-inner">
+                        <img id="displayTeacherPhoto" src="https://i.imgur.com/dxSg66S.png" alt="Teacher Pic" class="w-full h-full object-cover">
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-1">
+                            <p id="displayTeacherName" class="text-sm font-bold text-gray-900 dark:text-gray-100 transition-colors">Mr. Sachin Sharma</p>
+                            <button onclick="openTeacherModal()" class="text-xs text-gray-400 hover:text-blue-500">✏️</button>
+                        </div>
+                        <p class="text-[10px] text-gray-500 font-medium">Instructor</p>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <section class="mb-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div name="metricCard" class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between transition-colors duration-300">
+                    <div><p class="text-xs text-gray-500 font-medium">Total Registered Students</p><p id="total-students" class="text-2xl font-bold mt-1">0</p></div>
+                    <span class="text-blue-600 text-xl bg-blue-50 p-3 rounded-xl">👥</span>
+                </div>
+                <div name="metricCard" class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between transition-colors duration-300">
+                    <div><p class="text-xs text-gray-500 font-medium">Marked Present Today</p><p id="present-count" class="text-2xl font-bold text-green-600 mt-1">0 Active</p></div>
+                    <span class="text-green-600 text-xl bg-green-50 p-3 rounded-xl">✅</span>
+                </div>
+                <div name="metricCard" class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between transition-colors duration-300">
+                    <div><p class="text-xs text-gray-500 font-medium">Total Saved Sessions</p><p id="history-sessions-count" class="text-2xl font-bold text-purple-600 mt-1">0 Columns</p></div>
+                    <span class="text-purple-600 text-xl bg-purple-50 p-3 rounded-xl">📅</span>
+                </div>
+                <div name="metricCard" class="bg-white p-4 rounded-xl shadow-sm border border-gray-100 flex items-center justify-between transition-colors duration-300">
+                    <div><p class="text-xs text-gray-500 font-medium">Class Cumulative Average</p><p id="avg-attendance" class="text-2xl font-bold text-indigo-600 mt-1">0%</p></div>
+                    <span class="text-indigo-600 text-xl bg-indigo-50 p-3 rounded-xl">📊</span>
+                </div>
+            </div>
+        </section>
+
+        <div class="grid grid-cols-1 gap-6 items-start">
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden transition-colors duration-300" id="tableContainerBox">
+                <div id="tableHeaderBox" class="p-4 border-b border-gray-100 bg-white flex justify-between items-center transition-colors duration-300">
+                    <div>
+                        <h3 class="font-bold text-sm text-gray-900 dark:text-gray-100 uppercase tracking-wide">Interactive ERP Multi-Day Attendance Sheet</h3>
+                        <p class="text-[11px] text-gray-400 font-medium mt-0.5">💡 Tip: Click on past session entries to modify records in real-time!</p>
+                    </div>
+                    <p id="displayClassName" class="text-xs font-bold text-gray-700 bg-gray-100 dark:bg-gray-800 dark:text-gray-200 px-3 py-1 rounded-full"></p>
+                </div>
+                <div class="overflow-x-auto excel-scrollbar">
+                    <table class="w-full text-left border-collapse min-w-max">
+                        <thead>
+                            <tr id="tableHeadRow" class="bg-white border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase transition-colors duration-300">
+                                <th class="p-4 w-12 text-center sticky left-0 bg-white dark:bg-gray-800 z-10 border-r dark:border-gray-700">S.No</th>
+                                <th class="p-4 w-40 sticky left-12 bg-white dark:bg-gray-800 z-10 border-r dark:border-gray-700">Student Profile</th>
+                                <th class="p-4 w-32 border-r dark:border-gray-700">Roll No</th>
+                                <th class="p-4 font-bold text-center w-28 border-r dark:border-gray-700">Total Rate (%)</th>
+                                <th id="dynamicHistoryHeaderAnchor" class="p-0 m-0"></th>
+                                <th class="p-4 text-center w-36 font-bold border-l dark:border-gray-700">Today's Live Status</th>
+                                <th class="p-4 text-center w-24">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="student-table-body" class="divide-y divide-gray-200 text-sm dark:divide-gray-700"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-6">
+            <div id="notesContainerBox" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 space-y-4 transition-colors duration-300 lg:col-span-2">
+                <div class="flex justify-between items-center border-b border-gray-100 pb-3 dark:border-gray-700">
+                    <h3 class="text-xs font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wider">📁 Classroom Shared Notes</h3>
+                    <button onclick="openNotesUploadModal()" id="uploadNotesBtn" class="text-xs bg-indigo-600 text-white px-2.5 py-1 rounded font-medium hover:bg-indigo-700">+ Upload Document</button>
+                </div>
+                <div id="notesContainerList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+            </div>
+            <div id="quickStudentControlsBox" class="bg-white p-6 rounded-xl shadow-sm border border-gray-100 flex flex-col justify-center transition-colors duration-300">
+                <h3 class="text-xs font-bold text-gray-900 dark:text-gray-100 mb-3 uppercase tracking-wider">Quick Configuration</h3>
+                <button onclick="openModal()" class="w-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-400 font-semibold py-3 px-4 rounded-lg text-sm text-center border border-indigo-100 dark:border-indigo-900 hover:bg-indigo-100 transition-colors">➕ Register New Student Record</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- WiFi Scan Modal -->
+    <div id="wifiScanModal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full overflow-hidden transition-colors">
+            <div class="bg-purple-900 px-6 py-4 text-white flex justify-between items-center">
+                <h3 class="text-sm font-bold uppercase tracking-wider">📶 WiFi Radar Sweep</h3>
+                <button onclick="closeWifiScanModal()" class="text-purple-200 hover:text-white font-bold">&times;</button>
+            </div>
+            <div class="p-6 text-center space-y-4">
+                <div class="w-20 h-20 bg-purple-100 dark:bg-purple-950 rounded-full flex items-center justify-center mx-auto animate-pulse"><span class="text-2xl">📡</span></div>
+                <div id="wifiScanLogTitle" class="text-sm font-bold text-gray-800 dark:text-gray-200">Pinging surrounding devices...</div>
+                <p id="wifiRadiusWarningText" class="text-xs text-purple-600 dark:text-purple-400 font-semibold"></p>
+                <div id="detectedLiveList" class="bg-gray-50 dark:bg-gray-900 rounded-lg p-3 text-left text-xs max-h-40 overflow-y-auto space-y-2 border dark:border-gray-700 hidden font-mono"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Camera / AI Face Modal -->
+    <div id="cameraModal" class="fixed inset-0 bg-black bg-opacity-80 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-lg w-full overflow-hidden">
+            <div class="bg-gray-900 px-6 py-4 flex justify-between items-center text-white">
+                <h3 class="text-sm font-bold uppercase tracking-wider">⚡ AI Real-Time Face Scanner</h3>
+                <button onclick="closeCameraModal()" class="text-gray-400 hover:text-white text-2xl font-bold">&times;</button>
+            </div>
+            <div class="p-4 bg-gray-950 flex flex-col items-center">
+                <div class="relative w-full max-w-sm overflow-hidden rounded-lg border border-gray-800">
+                    <video id="webcamVideo" autoplay playsinline class="w-full h-64 bg-gray-900 object-cover transform -scale-x-100"></video>
+                    <div id="scanFeedback" class="absolute bottom-4 inset-x-4 bg-black bg-opacity-75 text-white text-xs font-semibold py-2 px-3 rounded-md text-center">Analyzing Camera Feed...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Teacher Modal -->
+    <div id="teacherModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full overflow-hidden transition-colors">
+            <div class="bg-gray-50 dark:bg-gray-700 px-6 py-4 border-b dark:border-gray-600 flex justify-between items-center">
+                <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">Update Instructor Profile</h3>
+                <button onclick="closeTeacherModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl font-bold">&times;</button>
+            </div>
+            <form id="editTeacherForm" onsubmit="handleTeacherFormSubmit(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Teacher Full Name</label>
+                    <input type="text" id="teacherNameInput" required class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Profile Photo</label>
+                    <input type="file" id="teacherPhotoInput" accept="image/*" class="w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 dark:file:bg-blue-950 dark:file:text-blue-300 file:text-blue-700">
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="closeTeacherModal()" class="px-4 py-2 border dark:border-gray-600 text-gray-600 dark:text-gray-300 rounded-lg text-sm">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm">Update Profile</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Class Creation Modal -->
+    <div id="classModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full overflow-hidden transition-colors">
+            <div class="bg-gray-50 dark:bg-gray-700 px-6 py-4 border-b dark:border-gray-600 flex justify-between items-center">
+                <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">Create New Classroom</h3>
+                <button onclick="closeClassModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl font-bold">&times;</button>
+            </div>
+            <form id="createClassForm" onsubmit="handleClassFormSubmit(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Class Name</label>
+                    <input type="text" id="newClassName" required placeholder="e.g. B.Tech - CSE (3rd Year)" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="closeClassModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 dark:text-gray-300 dark:border-gray-600">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium">Create Class</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notes Upload Modal -->
+    <div id="notesModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full overflow-hidden transition-colors">
+            <div class="bg-gray-50 dark:bg-gray-700 px-6 py-4 border-b dark:border-gray-600 flex justify-between items-center">
+                <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">Upload Classroom Notes</h3>
+                <button onclick="closeNotesUploadModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl font-bold">&times;</button>
+            </div>
+            <form id="uploadNotesForm" onsubmit="handleNotesFormSubmit(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Document Title</label>
+                    <input type="text" id="notesTitleInput" required placeholder="e.g. Unit 2 - Data Structures" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Choose File</label>
+                    <input type="file" id="notesFileInput" required class="w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-50 dark:file:bg-indigo-950 dark:file:text-indigo-300 file:text-indigo-700">
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="closeNotesUploadModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 dark:text-gray-300 dark:border-gray-600">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium">Upload File</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Student Add/Edit Modal -->
+    <div id="studentModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full overflow-hidden transition-colors">
+            <div class="bg-gray-50 dark:bg-gray-700 px-6 py-4 border-b dark:border-gray-600 flex justify-between items-center">
+                <h3 id="modalTitle" class="text-base font-bold text-gray-900 dark:text-gray-100">Add New Student</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-xl font-bold">&times;</button>
+            </div>
+            <form id="addStudentForm" onsubmit="handleFormSubmit(event)" class="p-6 space-y-4">
+                <input type="hidden" id="editStudentIndex" value="">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Full Name</label>
+                    <input type="text" id="studentName" required placeholder="e.g. Aarav Sharma" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Roll Number</label>
+                    <input type="text" id="studentRoll" required placeholder="e.g. CS2023001" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Profile Face Photo (AI Registration)</label>
+                    <input type="file" id="studentPhotoInput" accept="image/*" class="w-full text-xs text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-50 dark:file:bg-blue-950 dark:file:text-blue-300 file:text-blue-700">
+                    <div id="photoPreviewContainer" class="mt-2 hidden">
+                        <img id="photoPreviewImg" src="" class="w-16 h-16 rounded-full border object-cover">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-3">
+                    <button type="button" onclick="closeModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 dark:text-gray-300 dark:border-gray-600">Cancel</button>
+                    <button type="submit" id="submitBtn" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium">Save Student</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Student Self Portal Modal -->
+    <div id="studentPortalModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full overflow-hidden transition-colors">
+            <div class="bg-indigo-600 px-6 py-4 flex justify-between items-center text-white">
+                <h3 class="text-sm font-bold uppercase tracking-wider">🎓 Student Self Portal</h3>
+                <button onclick="closeStudentPortal()" class="text-white text-2xl font-bold">&times;</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase mb-1">Enter Roll Number</label>
+                    <input type="text" id="studentPortalRoll" placeholder="e.g. CS2023001" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-indigo-500 dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100">
+                </div>
+                <button onclick="searchStudentPortal()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-sm font-semibold">🔍 View Attendance</button>
+                <div id="studentPortalResult" class="hidden border rounded-xl p-4 bg-gray-50 dark:bg-gray-900 dark:border-gray-700">
+                    <div class="flex items-center gap-3 mb-4">
+                        <img id="portalStudentPhoto" src="" class="w-16 h-16 rounded-full object-cover border">
+                        <div>
+                            <h2 id="portalStudentName" class="font-bold text-lg text-gray-900 dark:text-gray-100"></h2>
+                            <p id="portalStudentRollDisplay" class="text-xs text-gray-500"></p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 text-center mb-4">
+                        <div class="bg-green-50 dark:bg-green-950 p-3 rounded-lg">
+                            <p class="text-xs text-green-700 font-bold">Present Days</p>
+                            <p id="portalPresentDays" class="text-xl font-bold text-green-600">0</p>
+                        </div>
+                        <div class="bg-red-50 dark:bg-red-950 p-3 rounded-lg">
+                            <p class="text-xs text-red-700 font-bold">Absent Days</p>
+                            <p id="portalAbsentDays" class="text-xl font-bold text-red-600">0</p>
+                        </div>
+                    </div>
+                    <div class="bg-indigo-50 dark:bg-indigo-950 p-4 rounded-xl text-center mb-4">
+                        <p class="text-xs font-bold text-indigo-700 uppercase">Attendance Percentage</p>
+                        <p id="portalAttendancePercent" class="text-3xl font-bold text-indigo-600">0%</p>
+                    </div>
+                    <div>
+                        <h4 class="text-xs font-bold mb-2 text-gray-700 dark:text-gray-300 uppercase">Attendance History</h4>
+                        <div id="portalHistoryList" class="space-y-2 max-h-48 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    </div><!-- end teacherDashboard -->
+
+    <!-- Share Link Modal -->
+    <div id="shareLinkModal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center hidden z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full overflow-hidden">
+            <div class="bg-indigo-600 px-6 py-4 flex justify-between items-center text-white">
+                <div>
+                    <h3 class="text-sm font-bold uppercase tracking-wider">🔗 Share Student Portal Link</h3>
+                    <p class="text-xs text-indigo-200 mt-0.5">Copy this link and send to students</p>
+                </div>
+                <button onclick="closeShareLinkModal()" class="text-white text-2xl font-bold leading-none">&times;</button>
+            </div>
+            <div class="p-6 space-y-4">
+                <div id="shareLinkInfo" class="text-xs font-semibold text-green-700 bg-green-50 border border-green-200 px-3 py-2 rounded-lg"></div>
+                <div>
+                    <label class="block text-xs font-bold text-gray-500 uppercase mb-1.5">Student Portal Link (with attendance data)</label>
+                    <textarea id="shareLinkBox" rows="4" readonly onclick="this.select()"
+                        class="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-xs font-mono bg-gray-50 resize-none focus:outline-none focus:border-indigo-400 text-gray-700 break-all"></textarea>
+                </div>
+                <div class="flex gap-3">
+                    <button id="copyShareBtn" onclick="copyShareLink()"
+                        class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl text-sm transition-all">
+                        📋 Copy Link
+                    </button>
+                    <button onclick="shareViaWhatsApp()" class="flex-1 bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-xl text-sm transition-all">
+                        💬 Share via WhatsApp
+                    </button>
+                </div>
+                <p class="text-[10px] text-gray-400 text-center">⚠️ Share THIS link only — students need this exact link to view attendance on their phones</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
